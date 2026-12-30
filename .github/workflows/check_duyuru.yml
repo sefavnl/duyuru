@@ -1,0 +1,53 @@
+name: TEIAS Duyuru Takip Botu
+
+on:
+  schedule:
+    # Her 5 dakikada bir otomatik kontrol eder (GitHub yoğunluğuna göre 5-10 dk arayla çalışır)
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+    inputs:
+      send_test:
+        description: "Telegram'a 'Bot çalışıyor' test mesajı gönder"
+        required: false
+        default: true
+        type: boolean
+      simulate:
+        description: "Duyuru gelmiş gibi örnek bildirim simülasyonu gönder"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  check-teias:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Depoyu indir
+        uses: actions/checkout@v4
+
+      - name: Python kur
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: TEIAS duyurularını kontrol et
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SEND_TEST: ${{ inputs.send_test || 'false' }}
+          SIMULATE: ${{ inputs.simulate || 'false' }}
+          # Her gün TR saatiyle 09:00'da 1 kez "bot aktif" mesajı atar (kapatmak için -1 yapın)
+          HEARTBEAT_HOUR: '9'
+        run: python bot.py
+
+      - name: Durum dosyasını (state.json) kaydet
+        run: |
+          if ! git diff --quiet state.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add state.json
+            git commit -m "chore: update state.json"
+            git push
+          fi
